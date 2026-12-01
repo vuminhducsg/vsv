@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VSV Downloader</title>
+<style>
+  :root {
+    --bg: #f5f6fa; --card: #fff; --text: #1d2130; --muted: #6b7285;
+    --border: #e2e5ee; --accent: #e5383b; --accent-2: #1877f2;
+    --ok: #1f9d55; --err: #d64545; --bar: #e9ecf3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12141b; --card: #1b1e28; --text: #e8eaf2; --muted: #9aa1b5;
+      --border: #2b2f3d; --bar: #2b2f3d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 18px; margin-bottom: 16px;
+  }
+  label { font-weight: 600; display: block; margin-bottom: 6px; }
+  textarea, select {
+    width: 100%; font: inherit; color: inherit; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+  }
+  textarea { min-height: 120px; resize: vertical; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .seg { display: flex; gap: 8px; margin-bottom: 14px; }
+  .seg button {
+    flex: 1; padding: 10px; border-radius: 8px; cursor: pointer; font: inherit;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  }
+  .seg button.active { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 14px 0; }
+  .check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+  .primary {
+    width: 100%; padding: 12px; border: 0; border-radius: 8px; cursor: pointer;
+    background: var(--accent); color: #fff; font: 600 16px system-ui, sans-serif;
+  }
+  .primary:disabled { opacity: .6; cursor: wait; }
+  .msg { margin-top: 10px; color: var(--err); min-height: 1em; }
+  .item { border-top: 1px solid var(--border); padding: 12px 0; }
+  .item:first-child { border-top: 0; padding-top: 0; }
+  .item .title { font-weight: 600; word-break: break-word; }
+  .item .url { color: var(--muted); font-size: 13px; word-break: break-all; }
+  .bar { height: 6px; background: var(--bar); border-radius: 3px; overflow: hidden; margin: 6px 0; }
+  .bar > div { height: 100%; background: var(--accent-2); width: 0; transition: width .3s; }
+  .status { font-size: 13px; }
+  .status.done { color: var(--ok); } .status.error { color: var(--err); }
+  .files a { display: inline-block; margin: 4px 8px 0 0; color: var(--accent-2); word-break: break-all; }
+  .archive {
+    display: none; padding: 14px; border-radius: 10px; margin-bottom: 14px;
+    background: color-mix(in srgb, var(--ok) 12%, transparent); border: 1px solid var(--ok);
+  }
+  .archive a.dl {
+    display: inline-block; padding: 8px 14px; border-radius: 8px; margin-top: 8px;
+    background: var(--ok); color: #fff; text-decoration: none; font-weight: 600;
+  }
+  .linkrow { display: flex; gap: 8px; margin-top: 8px; }
+  .linkrow input {
+    flex: 1; min-width: 0; font: 13px monospace; padding: 8px; color: inherit;
+    background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+  }
+  .linkrow button { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: inherit; cursor: pointer; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎬 VSV Downloader</h1>
+  <p class="sub">Tải video / âm thanh từ YouTube và Facebook. Nhiều link một lúc, xuất thành một file nén (ZIP/RAR).</p>
+
+  <form class="card" id="form">
+    <div class="seg" role="tablist">
+      <button type="button" data-mode="audio" class="active">🎵 Âm thanh</button>
+      <button type="button" data-mode="video">🎞️ Video</button>
+    </div>
+
+    <label for="urls">Link video (mỗi dòng một link)</label>
+    <textarea id="urls" placeholder="https://www.youtube.com/watch?v=...&#10;https://www.facebook.com/watch/?v=...&#10;https://fb.watch/..." required></textarea>
+    <div class="hint" id="limitHint"></div>
+
+    <div class="grid">
+      <div class="audio-only">
+        <label for="audio_format">Định dạng âm thanh</label>
+        <select id="audio_format"></select>
+      </div>
+      <div class="audio-only">
+        <label for="audio_bitrate">Chất lượng (kbps)</label>
+        <select id="audio_bitrate"></select>
+      </div>
+      <div class="video-only" hidden>
+        <label for="video_quality">Chất lượng video</label>
+        <select id="video_quality"></select>
+      </div>
+      <div>
+        <label for="archive">Đóng gói</label>
+        <select id="archive"></select>
+      </div>
+    </div>
+
+    <label class="check"><input type="checkbox" id="playlist"> Tải cả playlist (nếu link là playlist)</label>
+
+    <div style="margin-top:16px"><button class="primary" id="submit">Bắt đầu tải</button></div>
+    <div class="msg" id="msg"></div>
+  </form>
+
+  <section class="card" id="result" hidden>
+    <div class="archive" id="archive-box">
+      <div>📦 <b>File nén đã sẵn sàng</b></div>
+      <a class="dl" id="archive-link" href="#">Tải file nén</a>
+      <div class="linkrow">
+        <input id="archive-url" readonly>
+        <button type="button" id="copy">Sao chép link</button>
+      </div>
+      <div class="hint" id="expire"></div>
+    </div>
+    <div id="job-status" class="status"></div>
+    <div id="items"></div>
+  </section>
+
+  <footer>Chỉ tải nội dung bạn có quyền sử dụng. Video riêng tư/cần đăng nhập cần cấu hình cookies trên máy chủ.</footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let mode = "audio";
+let pollTimer = null;
+
+const ARCHIVE_LABELS = { zip: "Nén ZIP", rar: "Nén RAR", "7z": "Nén 7z", none: "Không nén (tải từng file)" };
+const QUALITY_LABELS = { best: "Tốt nhất" };
+const STATUS_LABELS = {
+  queued: "Đang chờ…", downloading: "Đang tải", processing: "Đang chuyển đổi…",
+  done: "Hoàn tất", error: "Lỗi", running: "Đang xử lý", archiving: "Đang nén…",
+};
+
+function fillSelect(el, values, labels = {}, selected) {
+  el.innerHTML = values.map(v =>
+    `<option value="${v}" ${v === selected ? "selected" : ""}>${labels[v] || v}</option>`).join("");
+}
+
+async function loadCaps() {
+  const caps = await fetch("/api/capabilities").then(r => r.json());
+  fillSelect($("audio_format"), caps.audio_formats, {}, "mp3");
+  fillSelect($("audio_bitrate"), caps.audio_bitrates, {}, "192");
+  fillSelect($("video_quality"), caps.video_qualities, QUALITY_LABELS, "best");
+  const archives = [...caps.archive_formats, "none"];
+  fillSelect($("archive"), archives, ARCHIVE_LABELS, archives.includes("rar") ? "rar" : "zip");
+  $("limitHint").textContent = `Tối đa ${caps.max_urls} link mỗi lần.`;
+}
+
+document.querySelectorAll(".seg button").forEach(btn => btn.addEventListener("click", () => {
+  mode = btn.dataset.mode;
+  document.querySelectorAll(".seg button").forEach(b => b.classList.toggle("active", b === btn));
+  document.querySelectorAll(".audio-only").forEach(e => e.hidden = mode !== "audio");
+  document.querySelectorAll(".video-only").forEach(e => e.hidden = mode !== "video");
+}));
+
+$("form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("msg").textContent = "";
+  const urls = $("urls").value.split(/\s+/).map(s => s.trim()).filter(Boolean);
+  if (!urls.length) { $("msg").textContent = "Hãy nhập ít nhất một link."; return; }
+  const body = {
+    urls, mode,
+    audio_format: $("audio_format").value,
+    audio_bitrate: $("audio_bitrate").value,
+    video_quality: $("video_quality").value,
+    archive: $("archive").value,
+    playlist: $("playlist").checked,
+  };
+  $("submit").disabled = true;
+  try {
+    const res = await fetch("/api/jobs", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Có lỗi xảy ra");
+    history.replaceState(null, "", "#job=" + data.id);
+    render(data);
+    poll(data.id);
+  } catch (e) {
+    $("msg").textContent = e.message;
+    $("submit").disabled = false;
+  }
+});
+
+function poll(id) {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(async () => {
+    try {
+      const res = await fetch("/api/jobs/" + id);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail);
+      render(data);
+      if (data.status === "done" || data.status === "error") { $("submit").disabled = false; return; }
+    } catch (e) {
+      $("job-status").textContent = e.message;
+      $("submit").disabled = false;
+      return;
+    }
+    poll(id);
+  }, 1000);
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function render(job) {
+  $("result").hidden = false;
+  const done = job.items.filter(i => i.status === "done").length;
+  $("job-status").innerHTML = `<b>${STATUS_LABELS[job.status] || job.status}</b> — ${done}/${job.items.length} link xong`;
+
+  const box = $("archive-box");
+  if (job.archive_url) {
+    const full = location.origin + job.archive_url;
+    box.style.display = "block";
+    $("archive-link").href = job.archive_url;
+    $("archive-link").textContent = "⬇ Tải " + job.archive_file;
+    $("archive-url").value = full;
+    $("expire").textContent = `Link có hiệu lực khoảng ${Math.round(job.expires_in / 60)} phút sau khi hoàn tất.`;
+  } else {
+    box.style.display = "none";
+  }
+  if (job.archive_error) $("job-status").innerHTML += `<div class="status error">Lỗi nén: ${esc(job.archive_error)}</div>`;
+
+  $("items").innerHTML = job.items.map(it => `
+    <div class="item">
+      <div class="title">${esc(it.title || "…")}</div>
+      <div class="url">${esc(it.url)}</div>
+      <div class="bar"><div style="width:${it.progress}%"></div></div>
+      <div class="status ${it.status}">${STATUS_LABELS[it.status] || it.status}
+        ${it.status === "downloading" ? ` ${it.progress}%` : ""}
+        ${it.error ? ` — ${esc(it.error)}` : ""}</div>
+      <div class="files">${(it.links || []).map(l => `<a href="${esc(l.url)}" download>⬇ ${esc(l.name)}</a>`).join("")}</div>
+    </div>`).join("");
+}
+
+$("copy").addEventListener("click", async () => {
+  const input = $("archive-url");
+  try { await navigator.clipboard.writeText(input.value); }
+  catch { input.select(); document.execCommand("copy"); }
+  $("copy").textContent = "Đã chép ✓";
+  setTimeout(() => $("copy").textContent = "Sao chép link", 1500);
+});
+
+loadCaps();
+const m = location.hash.match(/job=([a-f0-9]+)/);
+if (m) poll(m[1]);
+</script>
+</body>
+</html>
